@@ -496,6 +496,40 @@ T66 is in the app as **"Sky-tilted capped bicone, small wire cage, 45° beam (6.
 build (cut list, 1:1 frame template, printed kit, NEC-2 export) and a NEC-2 table made the same way (`results/runT66.sh`:
 the Ø1 mm base, the Ø0.5 / 0.8 / 1.5 mm wire variants, the bare-cable rows and the extension to 10 f_lo).
 
+### 6–12 GHz: a tiny cage for the upper bands (K15)
+
+B44f scaled down does not give a buildable 6–12 GHz antenna: at 6 GHz it shrinks to Ø10 mm, its UT-141 feed and
+choke tube no longer fit, and Ø1 mm wire is far outside its tabulated range. A 2:1 band is much easier than 5:1, though,
+so the shape can stay larger than the Chu floor needs and use wire from the shop.
+
+The search ran at **half scale** (3–6 GHz) so that every fixed rule of the tools (2.5 mm gap, 2 mm frame spacing, 3 mm hub,
+UT-141 feed) becomes a hand-buildable tolerance at 6 GHz (1.25 / 1 / 1.5 mm, and a Ø1.8 mm RG-178 feed). Seed: B44f's
+box-normalised profile, which scaled into a 33–40 mm box is already SWR ≤ 1.4–1.54 over 3–6 GHz with Ø1 mm wire.
+CMA-ES (`family13`, B44f's profile knobs, SWRFLOOR 1.3, 12 log points + 2.85 GHz + 5.5–6.3 GHz every 100 MHz):
+
+| Run (`results/runK.sh`, `runK2.sh`) | Box at 6 GHz | Wire at 6 GHz | Worst SWR, 6–12 GHz | Bare cable |
+|---|---|---|---|---|
+| k40w | Ø20 × 19 mm | Ø0.8 mm | 1.24 | ≤ 1.35 (7.5–17.5 cm) |
+| k36 | Ø18 mm | Ø0.5 mm | 1.25 | |
+| k30 | Ø14 mm | Ø0.5 mm | 1.25 | |
+| **k30w = K15** | **Ø14.8 × 14.4 mm** | **Ø0.8 mm** | **1.23** (64-pt table, 2 mm segments; 1.25 at 1.5 mm) | up to 2.0 at 6 GHz; ≤ 1.37 with a Ø4 × 9 mm tube |
+| k24w | Ø12 mm | Ø0.8 mm | 1.28 | up to 2.0; NEC fails at 1.5 mm segments, 16 frames crowd |
+
+Every box reached the 1.3 floor within 15 generations; K15 is the smallest that is still easy to build. Its pattern
+(app table, mean over azimuth): peak +0.6 dBi at 10° at 6 GHz, +1.0 dBi at 30° at 9 GHz, +2.1 dBi at 45° at 12 GHz;
+zenith −7…−17 dBi, −30° elevation −1…−4 dBi.
+
+The cable matters only at the bottom of the band. A sweep of bare jacket lengths (1.5–20 cm at 6 GHz) gives SWR ≤ 1.3
+from 6.5 GHz up for every length, but at 6 GHz lengths near n·λ/2 + 1 cm lift it to 1.6–2.0 (short cables worst). A
+Ø4 × 9 mm metal tube on the coax (quarter-wave choke, open towards the antenna) keeps every length at or below 1.37.
+
+K15 is in the app as **"Sky-tilted capped bicone, tiny wire cage 6–12 GHz (2:1)"** (`skyconecage12`). Its table
+is at the reference scale (fLo 3 GHz, Ø1.6 mm wire); the default 6–12 GHz design is that × 0.5. Wire variant: Ø2.0 mm
+reference (Ø1.0 mm). There is no Ø0.5 mm variant: with a 3 mm hub, PyNEC's `geometry_complete` fails on the ground
+spokes next to the bare jacket, so the bare tables can't be made. There is no extension above 1.1 f_hi either: the bare
+cable's λ/20 segments get shorter than the jacket radius there. The printed kit has the jigs and the generic dome. The
+sky-cone cup and handle are sized for UT-141. Tables: `results/runK15.sh`.
+
 ### How small can the cage go? Ø40 × 40 mm study
 
 The question was whether bending the frames (curves, twists, zigzags, coils, legs, brims) could bring

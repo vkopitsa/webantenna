@@ -10,7 +10,7 @@ import os
 import re
 import sys
 
-WIRE = {"W16": "SKYCONE_W16", "W65": "SKYCONE_W65", "W40": "SKYCONE_W40", "B44f": "SKYCONE_B44", "A55": "SKYCONE_A55", "S40": "SKYCONE_S40", "T66": "SKYCONE_T66"}
+WIRE = {"W16": "SKYCONE_W16", "W65": "SKYCONE_W65", "W40": "SKYCONE_W40", "B44f": "SKYCONE_B44", "A55": "SKYCONE_A55", "S40": "SKYCONE_S40", "T66": "SKYCONE_T66", "K15": "SKYCONE_K15"}
 SOLID = {"S73": "SKYCONE_7", "B": "SKYCONE_8"}
 TOL = float(os.environ.get("TOL", "0.15"))
 r1 = lambda a: [round(v, 1) for v in a]

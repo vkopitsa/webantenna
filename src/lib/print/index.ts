@@ -19,6 +19,9 @@ import { en } from "../build";
 
 export { buildPart, USE_LABELS, type BuiltPart, type PartSpec, type Segment } from "./parts";
 
+/** The sky-cone case parts (skyconeParts): left out where the antenna is too small for them. */
+const SKYCONE_CASE = new Set(["shell", "skycone-cup", "skycone-handle", "skycone-stand"]);
+
 const FAMILIES: Record<string, (p: Params, d: Design, def: AntennaDef) => PartSpec[]> = {
   dipole: (p, d, def) => [...dipoleParts(d), ...cutBendParts(def, p, d)],
   fandipole: (p, d, def) => [...fanParts(d), ...cutBendParts(def, p, d)],
@@ -41,6 +44,9 @@ const FAMILIES: Record<string, (p: Params, d: Design, def: AntennaDef) => PartSp
   skyconecage40: (p, d, def) => [...skyconeParts(d, 0, d.coax?.choke !== "none"), ...cutBendParts(def, p, d)],
   skycone40: (p, d, def) => [...skyconeParts(d, 0.3, d.coax?.choke !== "none"), ...cutBendParts(def, p, d)],
   skyconecage44: (p, d, def) => [...skyconeParts(d, 0, d.coax?.choke !== "none"), ...cutBendParts(def, p, d)],
+  // Ø15 mm on RG-178: the sky-cone case (cover, cup, handle, stand) is sized for UT-141 and a Ø16 mm handle, so the jigs
+  // and the generic dome (shellFor) instead
+  skyconecage12: (p, d, def) => [...skyconeParts(d, 0, false).filter((s) => !SKYCONE_CASE.has(s.id)), ...cutBendParts(def, p, d)],
   skyconecage55: (p, d, def) => [...skyconeParts(d, 0, d.coax?.choke !== "none"), ...cutBendParts(def, p, d)],
   skycone8: (p, d, def) => [...skyconeParts(d), ...cutBendParts(def, p, d)],
   skycone21: (p, d, def) => [...skyconeParts(d), ...cutBendParts(def, p, d)],

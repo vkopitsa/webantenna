@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { ANTENNA_BY_ID } from "./index";
-import { SKYCONE_8, SKYCONE_W16, SKYCONE_A55, SKYCONE_B44, SKYCONE_S40, SKYCONE_T66, SKYCONE_W40, SKYCONE_W65 } from "./skycone.data";
+import { SKYCONE_8, SKYCONE_W16, SKYCONE_A55, SKYCONE_B44, SKYCONE_K15, SKYCONE_S40, SKYCONE_T66, SKYCONE_W40, SKYCONE_W65 } from "./skycone.data";
 import { SKYCONE_TABLES, baseWire, cageFrames, coilLimit, hubFor, skyconeCurrents, skyconeGain, skyconeZ, tableAt } from "./skycone";
 import { buildPack } from "../build";
 import { radiationEligible, s11, simulate } from "../simulate";
 import { partsFor } from "../print";
+import { SKYCONE_STRINGS } from "../print/families/skycone";
 import { templatePages } from "../template";
 
 // Reference: docs/FPV-DETECTOR-ANTENNA.md (design B_simple and design A, body-of-revolution MoM, no cable).
@@ -179,6 +180,45 @@ describe("sky-tilted capped bicones", () => {
     expect(skyconeCurrents("skyconecage44", d)!.els.length).toBe(16 * (SKYCONE_B44.cur.seg.length - kb) + kb);
   });
 
+  it("tiny wire cage for 6–12 GHz is design K15: half-scale table, Ø15 × 14 mm with Ø0.8 mm wire, SWR ≤ 1.25, choke tube", () => {
+    const def = ANTENNA_BY_ID.skyconecage12, p = def.defaults, d = def.build(p);
+    // tools/wideband-antenna/designs/K15.json (runK2.sh k30w, searched at 3–6 GHz in a 30 mm box with Ø1.6 mm wire):
+    // wire_list() gives 218 wires, 1206.5 mm at that scale = 603.2 mm at 6 GHz (s = 0.5)
+    const live = d.wires.filter((w) => !w.drawOnly);
+    expect(live.length).toBe(218);
+    expect(live.reduce((a, w) => a + Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1], w.b[2] - w.a[2]), 0) * 1e3).toBeCloseTo(603.2, 0);
+    expect(d.skyconeWire).toEqual({ dRef: 1.6e-3, clamped: false });
+    expect(dim("skyconecage12", "6000e6-12000e6", "Overall height") * 1e3).toBeCloseTo(14.4, 1);
+    expect(dim("skyconecage12", "6000e6-12000e6", "Hot element diameter") * 1e3).toBeCloseTo(14.67, 1);
+    expect(dim("skyconecage12", "6000e6-12000e6", "Ground cone diameter") * 1e3).toBeCloseTo(14.78, 1);
+    expect(d.dims.find((x) => x.label === "Wire diameter")!.value * 1e3).toBeCloseTo(0.8, 6);
+    // the half-scale table: Ø1.6 mm base (Ø0.8 mm at 6 GHz) and one variant, Ø2.0 mm (Ø1.0 mm); outside them it clamps
+    expect(SKYCONE_K15.wires!.map((w) => w.d)).toEqual([2e-3]);
+    expect(def.build({ ...p, d: 1e-3 }).skyconeWire).toEqual({ dRef: 2e-3, clamped: false });
+    expect(def.build({ ...p, d: 0.5e-3 }).skyconeWire!.clamped).toBe(true);
+    const sh = live.filter((w) => w.tag === "S");
+    expect(sh.length).toBe(1);
+    expect(Math.hypot(sh[0].a[0], sh[0].a[1]) * 1e3).toBeCloseTo(5.11, 2);
+    const r = simulate(def, p, d);
+    expect(r.method).toBe("analytic");
+    expect(Math.max(...r.z.filter((q) => q.f >= 6e9 && q.f <= 12e9).map((q) => s11(q, 50).swr))).toBeLessThan(1.25);
+    // RG-178 feed (Ø1.8 mm jacket), not the study's UT-141; one Ø4 × 9 mm choke tube, no ferrite
+    const jacket = d.wires.find((w) => w.drawOnly && w.group === "feed")!;
+    expect(jacket.r * 1e3).toBeCloseTo(0.9, 6);
+    expect(d.coax).toEqual({ choke: "tube", tubes: [{ d: 4e-3, len: 9e-3 }] });
+    expect(d.notes.some((n) => n.includes("RG-178"))).toBe(true);
+    expect(d.notes.some((n) => n.includes("errite sleeve required"))).toBe(false);
+    // the hub ring (4.5 mm reference) lies outside the washer (3.65 mm): the washer is dished, as the tables model it
+    expect(d.frames!.dish).toBeDefined();
+    // the printed kit: the jigs and the generic dome (the sky-cone cover, cup, handle and stand are sized for UT-141)
+    const parts = partsFor("skyconecage12", p, d);
+    expect(parts.map((q) => q.id)).toEqual(expect.arrayContaining(["skycone-bend", "skycone-cradle", "skycone-hoops", "shell"]));
+    expect(parts.some((q) => ["skycone-cup", "skycone-handle", "skycone-stand"].includes(q.id))).toBe(false);
+    expect(parts.find((q) => q.id === "shell")!.title).not.toBe(SKYCONE_STRINGS[0]);
+    const kb = SKYCONE_K15.cage!.short!.k;
+    expect(skyconeCurrents("skyconecage12", d)!.els.length).toBe(16 * (SKYCONE_K15.cur.seg.length - kb) + kb);
+  });
+
   it("45° beam cage is design T66: W65 re-optimised for the elevation pattern, Ø64 × 66 mm, SWR < 2, beam at 35–55° from 2.5 GHz", () => {
     const def = ANTENNA_BY_ID.skyconecagetilt, p = { bands: "960e6-6400e6" }, d = def.build(p);
     // tools/wideband-antenna/designs/T66.json (runT.sh t66a, PATTERN=tilt): same wire count as W65, 2793.6 mm of wire
@@ -317,7 +357,7 @@ describe("coax below the antenna: ferrite, choke tubes or a bare cable", () => {
     const b44 = buildPack(ANTENNA_BY_ID.skyconecage44, ANTENNA_BY_ID.skyconecage44.defaults).bom.filter((r) => r.item.s.startsWith("Brass or copper tube"));
     expect(b44.map((r) => (r.item.a ?? []).map((x) => +((x as { len: number }).len * 1e3).toFixed(1)))).toEqual([[10, 50]]);
     expect(items("skyconecage55").filter((s) => s.startsWith("Brass or copper tube"))).toHaveLength(2);
-    for (const id of ["skyconecage44", "skyconecage55"]) expect(items(id).some((s) => s.includes("errite")), id).toBe(false);
+    for (const id of ["skyconecage44", "skyconecage55", "skyconecage12"]) expect(items(id).some((s) => s.includes("errite")), id).toBe(false);
     // without: nothing on the coax, the short handle
     for (const id of Object.keys(SKYCONE_TABLES)) expect(items(id, "bare2").some((s) => s.includes("errite") || s.startsWith("Brass or copper tube")), id).toBe(false);
     const d7 = ANTENNA_BY_ID.skycone7.build({ ...ANTENNA_BY_ID.skycone7.defaults, coax: "bare1" });

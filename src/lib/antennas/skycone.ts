@@ -9,7 +9,7 @@ import type { IdealCurrents } from "../idealcurrents";
 import { fmt, wavelength } from "../rf";
 import { v } from "../geom";
 import { band, BANDS } from "./common";
-import { SKYCONE_21, SKYCONE_7, SKYCONE_8, SKYCONE_A55, SKYCONE_B44, SKYCONE_S40, SKYCONE_T66, SKYCONE_W16, SKYCONE_W40, SKYCONE_W65 } from "./skycone.data";
+import { SKYCONE_21, SKYCONE_7, SKYCONE_8, SKYCONE_A55, SKYCONE_B44, SKYCONE_S40, SKYCONE_T66, SKYCONE_K15, SKYCONE_W16, SKYCONE_W40, SKYCONE_W65 } from "./skycone.data";
 
 export interface SkyconeTable {
   /** Design band (Hz) the profile and the table belong to. */
@@ -129,6 +129,8 @@ const FACETS = 32;
 const SHEET_T = 0.4e-3;
 /** UT-141 / RG-402 semi-rigid jacket radius (the coax is not scaled). */
 const COAX_R = 1.79e-3;
+/** RG-178 (K15, the 6–12 GHz cage): jacket Ø1.8 mm, centre conductor Ø0.3 mm; the study's UT-141 feed at half scale. */
+const RG178_R = 0.9e-3, RG178_PIN = 0.15e-3;
 
 /** Label of every segment of the profile, in order: the part it is cut from. */
 function segments(t: SkyconeTable, s: number) {
@@ -396,7 +398,8 @@ export function cageFrames(t: SkyconeTable, s: number, hub = t.cage!.hub): { hot
         // the neighbour (the washer edge) is inside the hub ring: at the table's hub drop the axis point (the ring is on
         // the washer edge); a thick wire's larger hub cuts the path where it crosses R
         let seq = first ? out : out.slice().reverse();
-        const k = thick ? seq.findIndex((p, j) => j >= 2 && p[0] > R) : -1;
+        // (K15: its own 4.5 mm hub is wider than the washer, so the tables cut there too)
+        const k = thick || nb[0] < R * (1 - 1e-6) ? seq.findIndex((p, j) => j >= 2 && p[0] > R) : -1;
         if (k < 0) seq = seq.slice(1);
         else { const a = seq[k - 1], c = seq[k], w = (R - a[0]) / (c[0] - a[0]); seq = [[R, a[1] + w * (c[1] - a[1])] as P2, ...seq.slice(k)]; }
         out = first ? seq : seq.reverse();
@@ -451,7 +454,9 @@ function withNode(path: P2[], rho: number): { path: P2[]; q: P2 } {
  *  mini: "w40", the Ø40 mm cage (W40), whose band starts at 1.4 GHz because the box is below the Chu limit for 960 MHz;
  *  "a55", the Ø51 × 54 mm low-band cage (A55, 960 MHz – 1.36 GHz) with coiled shorting wires and two capacitors;
  *  "b44", the Ø43 × 44 mm cage (B44f) for 1.36–7 GHz with a choke sleeve instead of ferrite;
- *  "t66", W65 re-optimised for the elevation pattern (T66: peak at 30–50°, null overhead, little below the horizon). */
+ *  "t66", W65 re-optimised for the elevation pattern (T66: peak at 30–50°, null overhead, little below the horizon);
+ *  "k12", the Ø15 × 14 mm cage (K15) for 6–12 GHz: its table is at half scale (fLo 3 GHz, Ø1.6 mm reference wire =
+ *  Ø0.8 mm in the hand), fed by RG-178, one Ø4 × 9 mm choke tube. */
 /** A shorting wire wound into a coil (tools/wideband-antenna/family12.py `_coil`): the straight line a → b with `turns`
  *  turns of radius rc round it, the radius ramped up over the first fifth and down over the last, straight leads of
  *  max(2.5 mm, 2 rc + 1.5 mm) at both ends, chords of at least 1.2 mm (all at scale s). The first normal is the
@@ -478,7 +483,7 @@ function coilPath(a: Vec3, b: Vec3, turns: number, rc: number, ph: number, s: nu
   return out;
 }
 
-function buildCage(t: SkyconeTable, bandsP: Params, mini: false | "w40" | "b44" | "a55" | "t66" = false): Design {
+function buildCage(t: SkyconeTable, bandsP: Params, mini: false | "w40" | "b44" | "a55" | "t66" | "k12" = false): Design {
   const { bands } = band(bandsP);
   const fLow = Math.min(...bands.map((b) => b[0])), fHigh = Math.max(...bands.map((b) => b[1]));
   const bare = bareOf(t, bandsP, fLow);
@@ -488,9 +493,10 @@ function buildCage(t: SkyconeTable, bandsP: Params, mini: false | "w40" | "b44" 
   // the hub ring follows the wire (the tables' hubFor), kept one wire Ø inside a shorting wire
   const hubR = Math.max(t.cage!.hub, Math.min(hubFor(n, wd.dGeo), sh ? sh.rho - wd.dGeo : Infinity));
   const fr = cageFrames(t, s, hubR);
+  const k12 = mini === "k12", coaxR = k12 ? RG178_R : COAX_R, pinR = k12 ? RG178_PIN : 0.46e-3, hole = k12 ? 0.5e-3 : 1.0e-3;
   const ang = Array.from({ length: n }, (_, k) => (2 * Math.PI * k) / n);
   const wires: Wire[] = [
-    { a: v(0, 0, 0), b: v(0, 0, g), r: 0.46e-3, group: "feed" },                       // pin gap
+    { a: v(0, 0, 0), b: v(0, 0, g), r: pinR, group: "feed" },                          // pin gap
   ];
   // a shorting wire's ends are nodes of every frame (as in the NEC model), without a hoop
   const hotN = sh ? withNode(fr.hot, sh.rho * s) : null, gndN = sh ? withNode(fr.ground, sh.rho * s) : null;
@@ -523,7 +529,7 @@ function buildCage(t: SkyconeTable, bandsP: Params, mini: false | "w40" | "b44" 
   const all = [...fr.hot, ...fr.ground];
   const zTop = Math.max(...all.map((q) => q[1])), zBot = Math.min(...all.map((q) => q[1]));
   const rHot = Math.max(...fr.hot.map((q) => q[0])), rGnd = Math.max(...fr.ground.map((q) => q[0]));
-  wires.push({ a: v(0, 0, 0), b: v(0, 0, zBot - 5e-3), r: COAX_R, group: "feed", drawOnly: true });   // coax jacket
+  wires.push({ a: v(0, 0, 0), b: v(0, 0, zBot - 5e-3), r: coaxR, group: "feed", drawOnly: true });   // coax jacket
   // physical frames start at the washer edge: drop a stub shorter than 0.5 mm next to the hub ring
   const trim = (p: P2[]) => (p.length > 2 && Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]) < 0.5e-3 * s ? p.slice(1) : p);
   const hotF = trim(fr.hot), gndF = trim(fr.ground);
@@ -569,15 +575,15 @@ function buildCage(t: SkyconeTable, bandsP: Params, mini: false | "w40" | "b44" 
       title: "Hub washers (where the frames meet the axis)",
       columns: [{ label: "Part", kind: "text" }, { label: "Outer diameter", kind: "len" }, { label: "Hole diameter", kind: "len" }, { label: "Height above the coax end", kind: "len" }, { label: "Flat centre diameter", kind: "len" }, { label: "Rim height above the coax end", kind: "len" }],
       rows: [
-        ["Hot washer, dished (on the centre pin)", washerD, 1.0e-3, g, 2 * dish.r, hotF[0][1]],
-        ...(hubGnd ? [["Ground collar (on the coax jacket)", 2 * hubGnd[1][0], 2 * COAX_R + 0.1e-3, hubGnd[1][1], 2 * hubGnd[1][0], hubGnd[1][1]]] : []),
+        ["Hot washer, dished (on the centre pin)", washerD, hole, g, 2 * dish.r, hotF[0][1]],
+        ...(hubGnd ? [["Ground collar (on the coax jacket)", 2 * hubGnd[1][0], 2 * coaxR + 0.1e-3, hubGnd[1][1], 2 * hubGnd[1][0], hubGnd[1][1]]] : []),
       ],
     } : {
       title: "Hub washers (where the frames meet the axis)",
       columns: [{ label: "Part", kind: "text" }, { label: "Outer diameter", kind: "len" }, { label: "Hole diameter", kind: "len" }, { label: "Height above the coax end", kind: "len" }],
       rows: [
-        ...(hubHot ? [["Hot washer (on the centre pin)", washerD, 1.0e-3, g]] : []),
-        ...(hubGnd ? [["Ground collar (on the coax jacket)", 2 * hubGnd[1][0], 2 * COAX_R + 0.1e-3, hubGnd[1][1]]] : []),
+        ...(hubHot ? [["Hot washer (on the centre pin)", washerD, hole, g]] : []),
+        ...(hubGnd ? [["Ground collar (on the coax jacket)", 2 * hubGnd[1][0], 2 * coaxR + 0.1e-3, hubGnd[1][1]]] : []),
       ],
     },
   ];
@@ -611,6 +617,8 @@ function buildCage(t: SkyconeTable, bandsP: Params, mini: false | "w40" | "b44" 
         ? "The low-band half of the two-antenna set: a Ø51 × 54 mm cage for 960 MHz – 1.36 GHz, 16 bent frames per side with a wire hoop at every bend, a lid, and two shorting wires from a hot frame down to the ground frame under it, each wound into a 2-turn coil. One shorting wire is a plain inductor across the feed; the other has a small capacitor in series, and the centre pin another: that gives the match two resonances (double tuning), which a box this size needs to cover a 34 %-wide band. SWR ≤ 1.9 over the band on its own (precomputed NEC-2). Hold it by the coax with the cones up: the beam is tilted toward the sky (15–50° elevation)."
         : mini === "b44"
         ? "The mini wire cage one size up, re-tuned for 1.36–7 GHz as the high-band half of a two-antenna set: Ø43 × 44 mm, 16 bent frames per side with a wire hoop at every bend and one straight shorting wire from a hot frame down to the ground frame under it. On its own it holds SWR ≤ 1.75 over the whole band (precomputed NEC-2). Hold it by the coax with the cones up: the beam is tilted toward the sky (15–50° elevation)."
+        : k12
+        ? "A tiny wire cage for 6–12 GHz: Ø15 × 14 mm, 16 bent frames per side of Ø0.8 mm wire with a wire hoop at every bend, and one straight shorting wire from a hot frame down to the ground frame under it. Over a 2:1 band this shape matches easily: SWR ≤ 1.25 across 6–12 GHz (precomputed NEC-2), −1 to +2 dBi at 15–50° elevation. Hold it by the coax with the cones up: the beam peaks at 10° elevation at 6 GHz and climbs to 45° at 12 GHz."
         : mini === "t66"
         ? "The small wire cage re-shaped for its radiation pattern: 16 bent frames per side with a wire hoop at every bend, one straight shorting wire from a hot frame down to the ground frame under it, in Ø64 × 66 mm. From about 2.5 GHz up the beam peaks at 35–55° elevation, with a deep null straight up and the lower half-space 6–15 dB down; below 2 GHz the cage is too small to tilt its beam and radiates like a short dipole (peak at the horizon). SWR ≤ 2.0 over the band (precomputed NEC-2). Hold it by the coax with the cones up."
         : mini
@@ -618,16 +626,22 @@ function buildCage(t: SkyconeTable, bandsP: Params, mini: false | "w40" | "b44" 
         : sh
         ? "The small sky-tilted bicone built from wire: 16 bent frames per side with a wire hoop at every bend, plus one straight shorting wire from a hot frame down to the ground frame under it. That wire is what makes it small: at the bottom of the band it works as an inductor across the feed and lifts the low resistance of the small cage to about 50 Ω. Hold it by the coax with the cones up: the beam is tilted toward the sky (15–50° elevation)."
         : "The compact sky-tilted bicone built from wire: 16 bent frames per side follow the solid shape, with a wire hoop soldered round them at every bend. With 16 frames it matches the solid version (fewer frames lose the top of the band). Hold it by the coax with the cones up: the beam is tilted toward the sky (15–50° elevation).",
-      mini === "b44"
+      k12
+        ? "The shape is fixed (it was optimised as a whole for Ø0.8 mm wire at 6 GHz); all dimensions scale with your lowest frequency, but the wire is the diameter you set (Ø0.8 mm by default; Ø0.8–1 mm are tabulated). The Simulation tab shows the precomputed NEC-2 sweeps of this cage at your wire diameter, scaled to your size."
+        : mini === "b44"
         ? "The shape is fixed (it was optimised as a whole for Ø1 mm wire at 1.36 GHz); all dimensions scale with your lowest frequency, but the wire is the diameter you set (Ø1 mm by default). The Simulation tab shows the precomputed NEC-2 sweeps of this cage at your wire diameter, scaled to your size."
         : mini === "w40"
         ? "The shape is fixed (it was optimised as a whole for Ø1 mm wire at 1.4 GHz); all dimensions scale with your lowest frequency, but the wire is the diameter you set (Ø1 mm by default). The Simulation tab shows the precomputed NEC-2 sweeps of this cage at your wire diameter, scaled to your size."
         : "The shape is fixed (it was optimised as a whole for Ø1 mm wire at 960 MHz); all dimensions scale with your lowest frequency, but the wire is the diameter you set (Ø1 mm by default). The Simulation tab shows the precomputed NEC-2 sweeps of this cage at your wire diameter, scaled to your size.",
       ...(wd.wire.capped ? ["The coiled shorting wires can't be wound from wire this thick: the wire diameter is capped at what fits the coil."] : []),
-      "Feed through UT-141 (RG-402) semi-rigid coax: the hot frames are soldered round a washer on the centre pin (keep the listed gap above the coax end), the ground frames round a collar on the coax jacket.",
+      k12
+        ? "Feed through RG-178 (Ø1.8 mm) coax: the hot frames are soldered round a small washer on the centre conductor (keep the listed gap above the coax end), the ground frames round a collar on the coax braid. At this size the gap and the washer set the top of the band: cut them to the listed dimensions within ±0.1 mm."
+        : "Feed through UT-141 (RG-402) semi-rigid coax: the hot frames are soldered round a washer on the centre pin (keep the listed gap above the coax end), the ground frames round a collar on the coax jacket.",
       ...(sh ? ["The shorting wire is a DC short across the coax. That is fine for a receiver, but switch off any antenna power (bias-tee) on the receiver input, or put a DC block in the line."] : []),
       ...(mini === "a55" ? ["Capacitors (C0G ceramic, 0402 or 0603, in series): 2.2 pF in the centre pin between the coax and the hot washer, ±5 % or better (±10 % puts the worst SWR at 2.06), and 3.6 pF at the ground end of the second shorting wire (±10 % is fine). Wind both coils to the count: a quarter turn more raises the worst SWR to 2.2, a quarter turn less changes nothing."] : []),
-      bare ? BARE_NOTE : mini === "a55"
+      bare ? BARE_NOTE : k12
+        ? "No ferrite needed: slide a Ø4 × 9 mm brass tube over the coax just below the ground cone, open towards the antenna and soldered to the braid at its far end (scale the tube with the antenna). With it any cable length keeps the SWR at or below 1.4 over the band. Without it the cable matters only at the very bottom of the band: from 6.5 GHz up any length stays at or below 1.3, but at 6 GHz some lengths (every half wave, short cables worst) lift the SWR to 1.6–2.0."
+        : mini === "a55"
         ? "No ferrite needed, but a bare coax is half of this small antenna (SWR up to 10 with 15 cm of cable). Slide two metal tubes over the coax under the ground cone, Ø20 mm, 70 mm and then 50 mm long, each open towards the antenna and soldered to the coax jacket at its far end (scale them with the antenna). With them a 15–35 cm cable keeps the SWR at or below 1.8 over the band; a 6-bead ferrite sleeve would also do it (≤ 1.85)."
         : mini === "b44"
         ? "No ferrite needed: a quarter-wave choke sleeve does the job. Slide a Ø10 × 50 mm metal tube over the coax just below the ground cone, open towards the antenna and soldered to the coax jacket at its far end (scale the tube with the antenna). With it a 15–35 cm cable keeps the SWR at or below 2.0 over the band (bare cable: up to 3.2); a 6-bead ferrite sleeve would also do it (≤ 1.8)."
@@ -641,6 +655,7 @@ function buildCage(t: SkyconeTable, bandsP: Params, mini: false | "w40" | "b44" 
     coax: bare ? { choke: "none", bare }
       : mini === "a55" ? { choke: "tube", tubes: [{ d: 20e-3 * s, len: 70e-3 * s }, { d: 20e-3 * s, len: 50e-3 * s }] }
       : mini === "b44" ? { choke: "tube", tubes: [{ d: 10e-3 * s, len: 50e-3 * s }] }
+      : k12 ? { choke: "tube", tubes: [{ d: 8e-3 * s, len: 18e-3 * s }] }
       : { choke: "sleeve" },
     skyconeWire: wd.wire,
     necSupported: true,
@@ -773,6 +788,19 @@ export const skyconecage44: AntennaDef = {
   build: (p) => buildCage(SKYCONE_B44, p, "b44"),
 };
 
+export const skyconecage12: AntennaDef = {
+  id: "skyconecage12",
+  name: "Sky-tilted capped bicone, tiny wire cage 6–12 GHz (2:1)",
+  category: "Broadband",
+  traits: { pol: "vertical", pattern: "omni" },
+  summary: "A tiny wire cage for 6–12 GHz: Ø15 × 14 mm, 16 frames per side of Ø0.8 mm wire, one shorting wire, SWR ≤ 1.25, beam tilted up. Fed by RG-178, no ferrite: a Ø4 × 9 mm choke tube on the coax keeps the cable out of the match.",
+  multiband: "broadband",
+  maxRatio: SKYCONE_K15.fHi / SKYCONE_K15.fLo,
+  params: PARAMS_CAGE_TUBE,
+  defaults: { bands: "6000e6-12000e6", d: 0.8e-3, coax: "choke" },
+  build: (p) => buildCage(SKYCONE_K15, p, "k12"),
+};
+
 export const skyconecage55: AntennaDef = {
   id: "skyconecage55",
   name: "Sky-tilted capped bicone, low-band wire cage (1.4:1)",
@@ -787,4 +815,4 @@ export const skyconecage55: AntennaDef = {
 };
 
 /** Tabulated results per type id (simulate.ts). */
-export const SKYCONE_TABLES: Record<string, SkyconeTable> = { skycone7: SKYCONE_7, skycone8: SKYCONE_8, skycone21: SKYCONE_21, skyconecage: SKYCONE_W16, skyconecagemini: SKYCONE_W65, skyconecagetilt: SKYCONE_T66, skyconecage40: SKYCONE_W40, skycone40: SKYCONE_S40, skyconecage44: SKYCONE_B44, skyconecage55: SKYCONE_A55 };
+export const SKYCONE_TABLES: Record<string, SkyconeTable> = { skycone7: SKYCONE_7, skycone8: SKYCONE_8, skycone21: SKYCONE_21, skyconecage: SKYCONE_W16, skyconecagemini: SKYCONE_W65, skyconecagetilt: SKYCONE_T66, skyconecage40: SKYCONE_W40, skycone40: SKYCONE_S40, skyconecage44: SKYCONE_B44, skyconecage55: SKYCONE_A55, skyconecage12: SKYCONE_K15 };
