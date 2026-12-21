@@ -155,7 +155,7 @@ export function samplePattern(f: number, g: (th: number, ph: number) => number):
 /** Rectangular patch: cavity RLC input impedance + two-slot far field over an infinite ground plane (Balanis ch. 14). */
 function patchSim(params: Params, d: Design, freqs: number[], fPat: number): SimResult {
   const er = num(params, "er", 4.4), h = num(params, "h", 1.6e-3), z0 = num(params, "z0", 50);
-  const q = patchDesign(d.f, er, h, z0);
+  const q = patchDesign(d.f, er, h, z0, undefined, num(params, "tanD", 0.02));
   const R0 = q.Rin * Math.cos((Math.PI * q.y0) / q.L) ** 2;
   const Q = 1 / (Math.SQRT2 * q.bw);
   const z = freqs.map((f) => {
@@ -174,10 +174,10 @@ function patchSim(params: Params, d: Design, freqs: number[], fPat: number): Sim
     const lth = cp, lph = -ct * sp; // |ŷ·φ̂|, |ŷ·θ̂| components of the slot current
     return (af * sinc) ** 2 * (lth * lth + lph * lph);
   };
-  // Normalise to directivity by integrating over the sphere.
+  // Normalise to directivity by integrating over the sphere, then take off the dielectric loss.
   let P = 0;
   for (let t = 0.5; t < 90; t += 1) for (let p = 0.5; p < 360; p += 1) P += raw(t * DEG, p * DEG) * Math.sin(t * DEG) * DEG * DEG;
-  const g = (th: number, ph: number) => 10 * Math.log10(Math.max((4 * Math.PI * raw(th, ph)) / P, 1e-6));
+  const g = (th: number, ph: number) => 10 * Math.log10(Math.max((4 * Math.PI * q.eff * raw(th, ph)) / P, 1e-6));
   return {
     method: "analytic", z, pattern: samplePattern(fPat, g),
     notes: ["Patch: cavity-model impedance and two-slot pattern over an infinite ground plane (no back radiation). Use openEMS or another full-wave tool for final numbers."],
@@ -220,7 +220,7 @@ function patchArraySim(params: Params, d: Design, freqs: number[], fPat: number)
 /**
  * Circularly polarised patch: the two orthogonal cavity modes of cppatch.ts radiate like the patch's two slots, one rotated by 90°.
  * Eθ = Ax sx cos φ + Ay sy sin φ, Eφ = cos θ (−Ax sx sin φ + Ay sy cos φ); the pattern is the co-polar circular gain
- * (Eθ + jEφ)/√2 for RHCP, (Eθ − jEφ)/√2 for LHCP (the cpGainFn convention), normalised to the radiated power.
+ * (Eθ + jEφ)/√2 for RHCP, (Eθ − jEφ)/√2 for LHCP (the cpGainFn convention), normalised to the accepted power (radiated plus dielectric loss).
  */
 function cpPatchSim(params: Params, d: Design, freqs: number[], fPat: number): SimResult {
   const { lhcp, q, model } = cpSetup(params, d.f);
@@ -236,7 +236,7 @@ function cpPatchSim(params: Params, d: Design, freqs: number[], fPat: number): S
     const th = t * DEG, ph = p * DEG, s = slot(th, ph);
     P += s * s * (Math.cos(ph) ** 2 + (Math.cos(th) * Math.sin(ph)) ** 2) * Math.sin(th) * DEG * DEG;
   }
-  const prad = P * (ax[0] ** 2 + ax[1] ** 2 + ay[0] ** 2 + ay[1] ** 2), sg = lhcp ? -1 : 1;
+  const pin = (q.Qr / q.Q) * P * (ax[0] ** 2 + ax[1] ** 2 + ay[0] ** 2 + ay[1] ** 2), sg = lhcp ? -1 : 1;
   const g = (th: number, ph: number) => {
     if (th > Math.PI / 2) return -60;
     const sx = slot(th, ph), sy = slot(th, ph - Math.PI / 2), c = Math.cos(th);
@@ -245,7 +245,7 @@ function cpPatchSim(params: Params, d: Design, freqs: number[], fPat: number): S
     const ep: [number, number] = [c * (ay[0] * sy * Math.cos(ph) - ax[0] * sx * Math.sin(ph)), c * (ay[1] * sy * Math.cos(ph) - ax[1] * sx * Math.sin(ph))];
     // Eθ + j sg Eφ
     const re = et[0] - sg * ep[1], im = et[1] + sg * ep[0];
-    return 10 * Math.log10(Math.max((4 * Math.PI * (re * re + im * im) * 0.5) / prad, 1e-6));
+    return 10 * Math.log10(Math.max((4 * Math.PI * (re * re + im * im) * 0.5) / pin, 1e-6));
   };
   const scan = cpScan(model);
   return {

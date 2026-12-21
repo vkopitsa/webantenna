@@ -57,7 +57,7 @@ describe("circularly polarised patch", () => {
     expect(d.notes.some((n) => n.startsWith("Warning: the band is wider than the 3 dB axial-ratio"))).toBe(true);
     expect(build().notes.some((n) => n.startsWith("Warning: the band is wider than the 3 dB axial-ratio"))).toBe(false);
   });
-  it("simulate: co-polar gain ~ patch directivity, AR series, sense, same pattern for both hands", () => {
+  it("simulate: co-polar gain = patch directivity less the FR-4 loss, AR series, sense, same pattern for both hands", () => {
     for (const feed of FEEDS) {
       const run = (hand: string) => { const p = { ...def.defaults, feed, hand }; return simulate(def, p, def.build(p)); };
       const r = run("rhcp"), l = run("lhcp");
@@ -66,7 +66,7 @@ describe("circularly polarised patch", () => {
       expect(r.arF0!).toBeLessThan(1);
       expect(r.arBw!).toBeGreaterThan(0);
       expect(r.z.every((p) => Number.isFinite(p.r) && Number.isFinite(p.x))).toBe(true);
-      expect(r.pattern!.max.dbi).toBeGreaterThan(5); expect(r.pattern!.max.dbi).toBeLessThan(9);
+      expect(r.pattern!.max.dbi).toBeGreaterThan(3); expect(r.pattern!.max.dbi).toBeLessThan(5); // ≈ 6 dBic directivity, 59 % efficient on FR-4
       expect(r.pattern!.max.theta).toBeLessThan(10);
       expect(l.pattern!.max.dbi).toBeCloseTo(r.pattern!.max.dbi, 6);
     }

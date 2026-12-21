@@ -36,7 +36,7 @@ export function cpDesign(f: number, er: number, h: number, tanD: number, trim = 
   const Qr = 1 / (Math.SQRT2 * q.bw), Q = 1 / (1 / Qr + tanD);
   const k = 1 + trim / 100, aT = a * k;
   const Qg = Math.max(Q, 4); // geometry: a very low Q (thick, lossy) would cut away the patch
-  return { ...q, a, aT, Qr, Q, fr: f / k, c: aT / Math.sqrt(2 * Qg), ratio: 1 + 1 / Qg };
+  return { ...q, Rin: (q.Rin * Q) / Qr, a, aT, Qr, Q, fr: f / k, c: aT / Math.sqrt(2 * Qg), ratio: 1 + 1 / Qg };
 }
 
 export interface CpModel { feed: CpFeed; lhcp: boolean; f0: number; fr: number; Q: number }
@@ -130,7 +130,7 @@ export const cppatch: AntennaDef = {
     const wires: Wire[] = [];
     const notes: string[] = [];
     let board: Pcb["board"], port: Pcb["port"];
-    // Rin at the edge for the square patch; the probe sits where the mode's resistance is the share each mode must show
+    // Rin at the edge for the square patch, lowered by the dielectric loss; the probe sits where the mode's resistance is the share each mode must show
     const probeAt = (L: number, target: number) => (q.Rin > target ? (L / Math.PI) * Math.acos(Math.sqrt(target / q.Rin)) : 0);
 
     if (feed === "truncated") {
@@ -224,7 +224,7 @@ export const cppatch: AntennaDef = {
       tables: [],
       perf: [
         { label: "Effective permittivity εeff", value: fmt(q.eeff, 3) },
-        { label: "Edge resistance Rin (G1 + G12)", value: `${fmt(q.Rin, 0)} Ω` },
+        { label: "Edge resistance Rin (with dielectric loss)", value: `${fmt(q.Rin, 0)} Ω` },
         { label: "Loaded Q (radiation + dielectric loss)", value: fmt(Q, 1) },
         { label: "Radiation efficiency (dielectric loss only)", value: `${fmt((100 * Q) / q.Qr, 0)} %` },
         { label: "Bandwidth (VSWR < 2, model)", value: pct(scan.swrBw) },

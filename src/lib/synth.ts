@@ -53,7 +53,8 @@ function knobs(id: string, o: SynthOptions): Knob[] {
     case "groundplane": return [trim, { key: "droop", lo: 0, hi: 60 }];
     case "jpole": return [trim, { key: "sp", lo: 0.012 * wavelength(centre(o.bands[0])), hi: 0.03 * wavelength(centre(o.bands[0])) }];
     case "moxon": return [trim];
-    case "quad": return [trim, { key: "sp", lo: 0.1, hi: 0.25 }];
+    // spacings fed directly with 50 Ω coax: wider ones report their own feed resistance (180 Ω at 0.25 λ), and a match against that is not comparable
+    case "quad": return [trim, { key: "sp", lo: 0.08, hi: 0.12 }];
     case "biquad": return [trim, { key: "sp", lo: 0.08, hi: 0.2 }];
     case "yagi": return [trim];
     case "helix": return [trim, { key: "pitch", lo: 11, hi: 15 }];
@@ -119,17 +120,17 @@ function evaluate(def: AntennaDef, p: Params, o: SynthOptions, withGain: boolean
   const lamLow = wavelength(Math.min(...o.bands.map((b) => b[0])));
   const pts = (b: Band) => (b[1] > b[0] ? [b[0], centre(b), b[1]] : [b[0]]);
   if (def.id === "patch") {
-    const q = patchDesign(d.f, num(p, "er", 4.4), num(p, "h", 1.6e-3), num(p, "z0", 50));
+    const q = patchDesign(d.f, num(p, "er", 4.4), num(p, "h", 1.6e-3), num(p, "z0", 50), undefined, num(p, "tanD", 0.02));
     const R0 = q.Rin * Math.cos((Math.PI * q.y0) / q.L) ** 2, Q = 1 / (Math.SQRT2 * q.bw);
     const swr = o.bands.map((b) => Math.max(...pts(b).map((f) => { const u = Q * (f / d.f - d.f / f), den = 1 + u * u; return swrOf(R0 / den, (-R0 * u) / den, z0); })));
-    return { swr, gain: 6.5, size: sizeOf(d, lamLow), z0 };
+    return { swr, gain: 6.5 + 10 * Math.log10(q.eff), size: sizeOf(d, lamLow), z0 };
   }
   if (def.id === "cppatch") {
-    // cavity model of cppatch.ts: SWR and boresight axial ratio over every band (worst edge / centre point); CP gain ≈ 6.5 dBic like the patch
-    const { model } = cpSetup(p, d.f);
+    // cavity model of cppatch.ts: SWR and boresight axial ratio over every band (worst edge / centre point); CP gain ≈ 6.5 dBic less the dielectric loss, like the patch
+    const { model, q } = cpSetup(p, d.f);
     const swr = o.bands.map((b) => Math.max(...pts(b).map((f) => { const [zr, zx] = cpResponse(model, f).z; return swrOf(zr, zx, z0); })));
     const ar = Math.max(...o.bands.flatMap((b) => pts(b).map((f) => { const a = cpResponse(model, f); return axialRatio(a.ax, a.ay); })));
-    return { swr, gain: 6.5, size: sizeOf(d, lamLow), z0, ar };
+    return { swr, gain: 6.5 + 10 * Math.log10(q.Q / q.Qr), size: sizeOf(d, lamLow), z0, ar };
   }
   if (def.id === "patcharray") {
     // lossy-line circuit of arraymodel.ts: SWR at the port over every band, gain (directivity − feed, element and mismatch loss, 5° integration) at the worst band centre, CP: worst boresight AR

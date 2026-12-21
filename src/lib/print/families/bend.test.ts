@@ -119,8 +119,8 @@ describe("bend plate", () => {
     for (const s of ps) expect(buildPart(M, s, "t").ok).toBe(true);
   }, 60_000);
   it("quad at the 180 mm boundary: a plate only for the loop that fits, never \"too large\"", () => {
-    // 445 MHz: driven loop 172.1 mm (+ 2 × 4 mm margin = 180.1, just over), reflector 176 mm; 450 MHz: driven fits
-    for (const [bands, n] of [["430e6-440e6", 0], ["440e6-450e6", 0], ["445e6-455e6", 1], ["460e6-470e6", 2]] as const) {
+    // a loop side fits up to 172 mm (+ 2 × 4 mm margin = 180): the driven loop from ≈ 439 MHz, the reflector from ≈ 473 MHz
+    for (const [bands, n] of [["425e6-435e6", 0], ["432e6-442e6", 0], ["437e6-447e6", 1], ["460e6-470e6", 1], ["475e6-485e6", 2]] as const) {
       const ps = plates("quad", { bands });
       expect(ps, bands).toHaveLength(n);
       for (const s of ps) expect(buildPart(M, s, "t").ok, bands).toBe(true);

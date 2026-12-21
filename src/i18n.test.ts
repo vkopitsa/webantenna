@@ -32,6 +32,7 @@ const VARIANTS: Record<string, Params[]> = {
   cloverleaf: [{ leaves: "4", hand: "lhcp" }],
   dualbanddipole: [{ bands: "2.4e9-2.5e9" }],
   pagoda: [{ bands: "2.4e9-2.5e9", version: "3B", hand: "lhcp" }],
+  quad: [{ sp: 0.2 }, { bands: "5.65e9-5.925e9" }],
   biquad: [{ bands: "2e9-3e9" }],
   spring: [{ bands: "1e6-1e6" }, { D: 0.05 }, { D: 1e-3, d: 0.8e-3, pitch: 5e-3 }, { pitch: 0.5e-3 }],
   skycone8: [{ bands: "800e6-8000e6" }, { coax: "bare1" }],

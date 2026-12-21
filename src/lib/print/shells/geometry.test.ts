@@ -40,7 +40,7 @@ describe("shell geometry", () => {
     expect(q[2]).toBeLessThan(-100);
     expect(feedPoint(build("collinear"))).toEqual([0, 0, 0]);
     expect(feedPoint(build("helix"))).toEqual([0, 0, 0]);                       // at "start"
-    const qd = build("quad"), S = 0.15 * (299792458 / qd.f) * 1000;             // default spacing 0.15 λ
+    const qd = build("quad"), S = 0.1 * (299792458 / qd.f) * 1000;             // default spacing 0.1 λ
     expect(q[0]).toBeCloseTo(S / 2, 1); expect(q[1]).toBeCloseTo(0, 6);
     const side = qd.wires[0].a[2] * -2000;                                      // driven loop side, mm
     expect(q[2]).toBeCloseTo(-side / 2, 6);

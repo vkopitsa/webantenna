@@ -69,9 +69,9 @@ export function elemDesign(p: Params, f: number) {
   }
   const q = patchDesign(f, er, h, 100), floor = 0.1 * lam / Math.sqrt(er), fix = (x: number) => (Number.isFinite(x) ? Math.max(floor, x) : floor);
   const k = 1 + trim / 100, L0 = fix(q.L), W0 = fix(q.W);
-  const y0 = q.Rin > 100 ? (L0 / Math.PI) * Math.acos(Math.sqrt(100 / q.Rin)) : 0;
-  const Qr = 1 / (Math.SQRT2 * q.bw), Q = 1 / (1 / Qr + tanD), R0 = q.Rin * Math.cos((Math.PI * y0) / L0) ** 2;
-  return { cp, px: W0 * k, py: L0 * k, y0: y0 * k, c: 0, dL: q.dL, Q, Qr, fr: f / k, R0: Number.isFinite(R0) ? R0 : 100, cpm: undefined as CpModel | undefined, lhcp: false, eff: Q / Qr, eeff: q.eeff, Rin: q.Rin };
+  const Qr = 1 / (Math.SQRT2 * q.bw), Q = 1 / (1 / Qr + tanD), Rin = (q.Rin * Q) / Qr; // dielectric loss lowers the edge resistance
+  const y0 = Rin > 100 ? (L0 / Math.PI) * Math.acos(Math.sqrt(100 / Rin)) : 0, R0 = Rin * Math.cos((Math.PI * y0) / L0) ** 2;
+  return { cp, px: W0 * k, py: L0 * k, y0: y0 * k, c: 0, dL: q.dL, Q, Qr, fr: f / k, R0: Number.isFinite(R0) ? R0 : 100, cpm: undefined as CpModel | undefined, lhcp: false, eff: Q / Qr, eeff: q.eeff, Rin };
 }
 
 const SIZES = [2, 4, 8];

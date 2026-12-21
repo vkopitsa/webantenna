@@ -37,7 +37,9 @@ export const biquad: AntennaDef = {
     const R = (rl * lam) / 2;
     const wires: Wire[] = [{ a: Lo, b: U, r, group: "feed" }, ...diamond(-1), ...diamond(1)];
     const m = Math.max(4, 2 * Math.ceil(R / (0.1 * lam)));
-    const grid = wireGrid(v(0, -R, -R), v(0, 2 * R, 0), v(0, 0, 2 * R), m, m, r);
+    // Equal-area rule (grid radius = spacing / 2π): the grid stands for a solid plate whatever the element wire. With the
+    // element's own radius it leaked: 1.5 mm wire at 2.4 GHz gave 65 Ω and 18 dB F/B, 2 mm at 433 MHz 80 Ω and 12 dB.
+    const grid = wireGrid(v(0, -R, -R), v(0, 2 * R, 0), v(0, 0, 2 * R), m, m, (2 * R) / m / (2 * Math.PI));
     return {
       wires: [...wires, ...grid],
       plates: [{ pts: rect(v(0, 0, 0), v(0, R, 0), v(0, 0, R)), thickness: 1e-3, material: "metal", label: "Reflector" }],
@@ -56,7 +58,7 @@ export const biquad: AntennaDef = {
       perf: [
         { label: "Gain", value: "≈ 10–11 dBi" },
         { label: "Beamwidth (−3 dB)", value: "≈ 50–70°" },
-        { label: "Feed impedance", value: "≈ 60 Ω (SWR ≈ 1.2 on 50 Ω)" },
+        { label: "Feed impedance", value: "≈ 50 Ω, direct coax feed" },
         { label: "Polarisation", value: "Vertical (squares side by side)" },
       ],
       notes: [

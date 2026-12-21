@@ -6,8 +6,12 @@ import { pcbPlates, r as pr, type Pcb } from "../pcb";
 import { band, BANDS } from "./common";
 import { span } from "./pcbcommon";
 
-/** Rectangular microstrip patch (Balanis, Antenna Theory, ch. 14: transmission-line model). */
-export function patchDesign(f: number, er: number, h: number, z0: number, width?: number) {
+/**
+ * Rectangular microstrip patch (Balanis, Antenna Theory, ch. 14: transmission-line model). Dielectric loss (tanD) loads the
+ * cavity: 1/Q = 1/Qr + tan δ, efficiency Q/Qr. It lowers the edge resistance by the same factor, which moves the 50 Ω point
+ * towards the edge (FDTD on FR-4: 18 Ω, not 50, where the lossless formula puts it).
+ */
+export function patchDesign(f: number, er: number, h: number, z0: number, width?: number, tanD = 0) {
   const lam = wavelength(f), k0 = (2 * Math.PI) / lam;
   const W = width ?? (C0 / (2 * f)) * Math.sqrt(2 / (er + 1));
   const eeff = (er + 1) / 2 + ((er - 1) / 2) * Math.pow(1 + (12 * h) / W, -0.5);
@@ -20,15 +24,16 @@ export function patchDesign(f: number, er: number, h: number, z0: number, width?
   };
   const G1 = simpson(slot, 0, Math.PI, 600) / (120 * Math.PI ** 2);
   const G12 = simpson((t) => slot(t) * besselJ0(k0 * L * Math.sin(t)), 0, Math.PI, 600) / (120 * Math.PI ** 2);
-  const Rin = 1 / (2 * (G1 + G12));
-  const y0 = Rin > z0 ? (L / Math.PI) * Math.acos(Math.sqrt(z0 / Rin)) : 0;
-  const wf = microstripWidth(z0, er, h);
-  const eeffLine = microstripEeff(er, wf / h);
   // Jackson–Alexopoulos fit, for εr ≳ 2: its (εr − 1)/εr² peaks at 2 and falls to 0 for air (Q = ∞ → NaN
   // impedance), while real low-εr patches are wider still. Hold the term at its εr = 2 value below that.
   const eb = Math.max(er, 2);
-  const bw = ((3.77 * (eb - 1)) / (eb * eb)) * (W / L) * (h / lam);
-  return { lam, W, eeff, dL, L, G1, G12, Rin, y0, wf, eeffLine, lamG: lam / Math.sqrt(eeffLine), bw };
+  const bwRad = ((3.77 * (eb - 1)) / (eb * eb)) * (W / L) * (h / lam);
+  const bw = bwRad + tanD / Math.SQRT2, eff = bwRad / bw; // VSWR < 2 bandwidth = 1/(√2 Q)
+  const Rin = eff / (2 * (G1 + G12));
+  const y0 = Rin > z0 ? (L / Math.PI) * Math.acos(Math.sqrt(z0 / Rin)) : 0;
+  const wf = microstripWidth(z0, er, h);
+  const eeffLine = microstripEeff(er, wf / h);
+  return { lam, W, eeff, dL, L, G1, G12, Rin, y0, wf, eeffLine, lamG: lam / Math.sqrt(eeffLine), bw, eff };
 }
 
 export const patch: AntennaDef = {
@@ -49,8 +54,8 @@ export const patch: AntennaDef = {
   defaults: { bands: "2.4e9-2.4835e9", er: 4.4, h: 1.6e-3, t: 35e-6, z0: 50, feed: "inset", tanD: 0.02 },
   build(p): Design {
     const { f, sweeps, f1, f2 } = band(p);
-    const er = num(p, "er", 4.4), h = num(p, "h", 1.6e-3), t = num(p, "t", 35e-6), z0 = num(p, "z0", 50);
-    const q = patchDesign(f, er, h, z0);
+    const er = num(p, "er", 4.4), h = num(p, "h", 1.6e-3), t = num(p, "t", 35e-6), z0 = num(p, "z0", 50), tanD = num(p, "tanD", 0.02);
+    const q = patchDesign(f, er, h, z0, undefined, tanD);
     const { W, L, y0, wf } = q;
     // the side copper next to the notch spans wf/2 + gap … W/2: with no room left the notch is wider than the patch
     const noRoom = wf / 2 + Math.max(wf / 2, 0.3e-3) >= W / 2 - 0.3e-3;
@@ -69,7 +74,7 @@ export const patch: AntennaDef = {
       pr("top", xg0, -wf / 2, xi, wf / 2, "Feed line"),
     ] : [pr("top", -L / 2, -W / 2, L / 2, W / 2, "Patch")];
     const pcb: Pcb = {
-      board: { x0: xg0, y0: -Wg / 2, x1: xg0 + Lg, y1: Wg / 2 }, h, er, tanD: num(p, "tanD", 0.02), t,
+      board: { x0: xg0, y0: -Wg / 2, x1: xg0 + Lg, y1: Wg / 2 }, h, er, tanD, t,
       rects: [pr("bottom", xg0, -Wg / 2, xg0 + Lg, Wg / 2, "Ground"), ...copper],
       port: feed === "inset" && y0 > 0
         ? { start: [xg0, -wf / 2, 0], stop: [xg0, wf / 2, h], dir: "z", R: z0 }
@@ -99,8 +104,9 @@ export const patch: AntennaDef = {
       tables: [],
       perf: [
         { label: "Effective permittivity εeff", value: fmt(q.eeff, 3) },
-        { label: "Edge resistance Rin (G1 + G12)", value: `${fmt(q.Rin, 0)} Ω` },
-        { label: "Bandwidth (VSWR < 2, Jackson)", value: `≈ ${fmt(q.bw * 100, 2)} % (${fmt((q.bw * f) / 1e6, 1)} MHz)` },
+        { label: "Edge resistance Rin (with dielectric loss)", value: `${fmt(q.Rin, 0)} Ω` },
+        { label: "Bandwidth (VSWR < 2, model)", value: `≈ ${fmt(q.bw * 100, 2)} % (${fmt((q.bw * f) / 1e6, 1)} MHz)` },
+        { label: "Radiation efficiency (dielectric loss only)", value: `${fmt(100 * q.eff, 0)} %` },
         { label: "Gain", value: "≈ 5–7 dBi (lower on lossy FR-4)" },
         { label: "Polarisation", value: "Linear, along L" },
       ],

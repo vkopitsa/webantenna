@@ -21,13 +21,38 @@ describe("MoM solver vs references", () => {
     expect(g(Math.PI / 2, Math.PI / 2 - Math.PI / 2)).toBeCloseTo(2.15, 0); // broadside to a y-axis dipole is +x
     expect(g(Math.PI / 2, Math.PI / 2)).toBeLessThan(-20); // along the wire
   });
-  it("Moxon ≈ 50 Ω, 6 dBi; quad ≈ 52 Ω (converged NEC-2)", () => {
+  it("Moxon ≈ 50 Ω, 6 dBi (converged NEC-2)", () => {
     const mx = run("moxon").s;
     expect(Math.hypot(mx.z[0] - 50, mx.z[1])).toBeLessThan(12);
     expect(gainFn(mx)(Math.PI / 2, 0)).toBeGreaterThan(5.5);
-    const q = run("quad").s;
-    expect(Math.hypot(q.z[0] - 52, q.z[1] + 6)).toBeLessThan(8);
   });
+  it("quad: matched with ≈ 15 dB front-to-back at any wire diameter (1005/f and 1030/f gave 5 dB with 2 mm wire on 2 m, 3 dB on 70 cm)", () => {
+    for (const extra of [{}, { bands: "14e6-14.35e6" }, { bands: "430e6-440e6" }, { bands: "2.4e9-2.4835e9", d: 1e-3 }]) {
+      const { s } = run("quad", extra), g = gainFn(s), why = JSON.stringify(extra);
+      expect(Math.hypot(s.z[0] - 56, s.z[1]), why).toBeLessThan(8);
+      expect(g(Math.PI / 2, 0), why).toBeGreaterThan(7.3);
+      expect(g(Math.PI / 2, 0) - g(Math.PI / 2, Math.PI), why).toBeGreaterThan(13.5);
+    }
+  });
+  it("quad: wire thicker than λ/100 warns", () => {
+    const w = (extra: Params) => run("quad", extra).d.notes.some((n) => n.startsWith("Warning"));
+    expect(w({ bands: "5.65e9-5.925e9" })).toBe(true); expect(w({})).toBe(false);
+  });
+  it("quad: other spacings keep the front-to-back and report their feed resistance", () => {
+    for (const sp of [0.12, 0.15, 0.2]) {
+      const { d, s } = run("quad", { sp }), g = gainFn(s);
+      expect(g(Math.PI / 2, 0) - g(Math.PI / 2, Math.PI), `${sp}`).toBeGreaterThan(13.5);
+      expect(Math.abs(s.z[1]), `${sp}`).toBeLessThan(10);
+      if (sp >= 0.15) expect(Math.abs(d.feedZ0! / s.z[0] - 1), `${sp}`).toBeLessThan(0.1);
+    }
+  });
+  it("biquad: the reflector is a solid plate, so the wire diameter does not change what it reflects (fine-grid NEC-2: 48 Ω, F/B 21.5 dB)", () => {
+    for (const extra of [{ d: 0.8e-3 }, {}, { bands: "430e6-436e6", d: 2e-3 }] as Params[]) {
+      const def = ANTENNA_BY_ID.biquad, d = def.build({ ...def.defaults, ...extra }), s = solve(buildMesh(d, wavelength(d.f), 30, 900)!, d.f)!, g = gainFn(s), why = JSON.stringify(extra);
+      expect(Math.hypot(s.z[0] - 48, s.z[1] - 5), why).toBeLessThan(8);
+      expect(g(Math.PI / 2, 0) - g(Math.PI / 2, Math.PI), why).toBeGreaterThan(20);
+    }
+  }, 60_000);
   it("Yagi: forward gain within 1 dB of NEC-2 (13.4 dBi), strong rejection to the rear", () => {
     const g = gainFn(run("yagi").s);
     expect(Math.abs(g(Math.PI / 2, 0) - 13.4)).toBeLessThan(1);
@@ -46,6 +71,15 @@ describe("simulate()", () => {
     expect(r.pattern!.max.dbi - r.pattern!.back).toBeGreaterThan(10);
     expect(r.pattern!.cuts.map((c) => c.id)).toEqual(["xy", "xz", "yz"]);
   });
+  it("patch on FR-4: dielectric loss is in the efficiency, the gain, the bandwidth and the feed position (FDTD: 43 %, 1.8 dBi, 18 Ω at the lossless 50 Ω point)", () => {
+    const def = ANTENNA_BY_ID.patch, go = (tanD: number) => { const p = { ...def.defaults, tanD }, d = def.build(p); return { d, r: simulate(def, p, d) }; };
+    const lossy = go(0.02), ideal = go(0), y0 = (x: typeof lossy) => x.d.dims.find((q) => q.key === "y0")!.value;
+    expect(ideal.r.pattern!.max.dbi - lossy.r.pattern!.max.dbi).toBeCloseTo(-10 * Math.log10(0.44), 0);
+    expect(lossy.r.pattern!.max.dbi).toBeGreaterThan(1.5); expect(lossy.r.pattern!.max.dbi).toBeLessThan(3.5);
+    expect(y0(lossy)).toBeLessThan(0.85 * y0(ideal)); // the loaded edge resistance is lower, so 50 Ω sits nearer the edge
+    const swr = (x: typeof lossy) => { const g = s11(x.r.z[0], 50).mag; return (1 + g) / (1 - g); };
+    expect(swr(lossy)).toBeLessThan(swr(ideal)); // loss widens the band
+  });
   it("patch: analytic impedance is matched at the design frequency and the beam points up", () => {
     const def = ANTENNA_BY_ID.patch, p = def.defaults, d = def.build(p);
     const r = simulate(def, p, d, { perBand: 41 });
@@ -53,7 +87,7 @@ describe("simulate()", () => {
     expect(Math.abs(best.f - d.f) / d.f).toBeLessThan(0.01);
     expect(s11(best, 50).db).toBeLessThan(-15);
     expect(r.pattern!.max.theta).toBeLessThan(10);
-    expect(r.pattern!.max.dbi).toBeGreaterThan(5);
+    expect(r.pattern!.max.dbi).toBeGreaterThan(1.5);
     expect(r.pattern!.max.dbi).toBeLessThan(9);
   });
   it("collinear: pattern only, gain grows with sections", () => {
