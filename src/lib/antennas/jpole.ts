@@ -3,6 +3,27 @@ import { num } from "../types";
 import { endEffect, fmt, wavelength } from "../rf";
 import { v } from "../geom";
 import { band, BANDS, DIAM } from "./common";
+import { jpoleMatch } from "./jpole.data";
+
+/** Legs further apart than this (λ) need a high tap and a long stub that radiates too. */
+const WIDE = 0.05;
+
+/** The J-pole's wires for a tap height and a stub length factor (1 = 0.26 λ K). Also used by tools/jpole-match. */
+export function jpoleWires(lam: number, d: number, s: number, tap: number, stubK: number): { wires: Wire[]; stub: number; long: number } {
+  const k = endEffect(lam, d), r = d / 2;
+  const stub = 0.25 * lam * k * 1.04 * stubK, long = stub + 0.5 * lam * k;
+  return {
+    stub, long,
+    wires: [
+      { a: v(0, 0, 0), b: v(s, 0, 0), r, tag: "D", group: "line" },
+      { a: v(0, 0, 0), b: v(0, 0, tap), r, group: "driven" },
+      { a: v(0, 0, tap), b: v(0, 0, long), r, tag: "A", group: "driven" },
+      { a: v(s, 0, 0), b: v(s, 0, tap), r, group: "line" },
+      { a: v(s, 0, tap), b: v(s, 0, stub), r, tag: "B", group: "line" },
+      { a: v(0, 0, tap), b: v(s, 0, tap), r: r / 2, tag: "C", group: "feed" },
+    ],
+  };
+}
 
 export const jpole: AntennaDef = {
   id: "jpole",
@@ -16,21 +37,12 @@ export const jpole: AntennaDef = {
     const { f, sweeps } = band(p);
     const d = num(p, "d"), sIn = num(p, "sp", 25e-3);
     const s = Math.max(sIn, 2 * d); // legs must not overlap
-    const lam = wavelength(f), k = endEffect(lam, d), r = d / 2;
-    // Tuned on converged models (MoM λ/120 and NEC-2 λ/320, 2 m, Ø6 mm, 25 mm spacing → ≈ 45–48 − j7 Ω):
-    // stub ≈ λ/4 physical, radiator λ/2 × K above it, tap 0.019 λ.
-    const stub = 0.25 * lam * k * 1.04;
-    const long = stub + 0.5 * lam * k;
-    const tap = Math.max(0.019 * lam, d); // the tap must clear the shorting bar
-    const clamped = sIn < 2 * d || tap > 0.019 * lam;
-    const wires: Wire[] = [
-      { a: v(0, 0, 0), b: v(s, 0, 0), r, tag: "D", group: "line" },
-      { a: v(0, 0, 0), b: v(0, 0, tap), r, group: "driven" },
-      { a: v(0, 0, tap), b: v(0, 0, long), r, tag: "A", group: "driven" },
-      { a: v(s, 0, 0), b: v(s, 0, tap), r, group: "line" },
-      { a: v(s, 0, tap), b: v(s, 0, stub), r, tag: "B", group: "line" },
-      { a: v(0, 0, tap), b: v(s, 0, tap), r: r / 2, tag: "C", group: "feed" },
-    ];
+    const lam = wavelength(f), k = endEffect(lam, d);
+    const m = jpoleMatch(d / lam, s / lam);
+    const tap = Math.max(m.tap * lam, d); // the tap must clear the shorting bar
+    const clamped = sIn < 2 * d || tap > m.tap * lam;
+    const wide = !clamped && s > WIDE * lam;
+    const { wires, stub, long } = jpoleWires(lam, d, s, tap, m.stub);
     return {
       wires,
       plates: [],
@@ -52,6 +64,7 @@ export const jpole: AntennaDef = {
       ],
       notes: [
         ...(clamped ? ["Warning: the wire is too thick for this band; the stub spacing and the feed tap height were raised to fit. Use thinner wire."] : []),
+        ...(wide ? ["Warning: the legs are far apart for this band, so the tap sits high and the stub radiates too. Set the stub spacing to about 1–3 % of the wavelength."] : []),
         "Slide the feed tap up or down for lowest SWR, then trim the long element for frequency.",
         "Add a choke (a few turns of coax) at the feed to keep current off the feedline.",
       ],

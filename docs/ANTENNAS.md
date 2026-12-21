@@ -40,7 +40,7 @@ band plans. A band table is added to every design.
 | **Dipole / inverted V** | L = 0.5 λ K; feed gap max(4d, min(0.015 λ, 50 mm)); droop rotates the arms | NEC-2: 73 + j8 Ω, 2.15 dBi (145 MHz); 72 + j4 Ω (7.1 MHz) |
 | **Fan (parallel) dipole** | one element per band, fanned 0, −a, +a, −2a…; each length factor is tuned by the built-in MoM (secant on X = 0 at every band centre, starting from +3 %, or −5 % near 3×) | Converged results: 40/20 m → +2.7 % (69 / 47 Ω); 20/10 m → +3.3 %; 7/21 MHz → −5 %; 40/20/10 m → 68 / 46 / 42 Ω |
 | **Ground plane** | vertical = 0.25 λ K × 0.97, radials = 1.05 × vertical, droop 0–60° | Factor 0.97 tuned in NEC-2: 51 + j2 Ω at 45° droop |
-| **J-pole** | stub = 0.25 λ K × 1.04, long = stub + 0.5 λ K, tap = 0.019 λ | Tuned on converged models (2 m, Ø6 mm, 25 mm spacing): NEC-2 at λ/320 gives 47.6 − j7 Ω |
+| **J-pole** | stub = 0.26 λ K × m, long = stub + 0.5 λ K; tap and m from a table over wire Ø/λ (0.0001–0.02) and leg spacing/λ (0.002–0.08) | Solved for 50 Ω with the MoM (`tools/jpole-match`). NEC-2 on the resulting designs: 2 m, Ø6 mm, 25 mm spacing 49.3 − j3 Ω (λ/320); 434 MHz, Ø2 mm, 25 mm 53.3 − j1 Ω (λ/320); 868 MHz, Ø2 mm, 10 mm 48.6 − j1 Ω (λ/320); 868 MHz, Ø6 mm, 25 mm 55.5 − j8 Ω (λ/80, finer meshes rejected: wire too thick). Spacing > 0.05 λ gets a warning: the tap sits high and the stub radiates |
 | **Coaxial collinear** | section = 0.5 λ × VF, whip = 0.25 λ × 0.95; ideal gain 2.15 + 10 log N | Classic COCO; no wire model possible |
 | **Yagi (DL6WU style)** | spacing table (λ): 0.185, 0.079, 0.18, 0.216, 0.252, 0.281, 0.302, 0.317, then +0.015 per director up to 0.40; director taper 0.4381 → 0.4107 λ (D1–D7), then −0.0173·ln(n/7); reflector 0.490 λ; folded DE 0.473 λ; diameter scaling by K ratio; through-metal boom adds 0.343 × boom Ø | Reproduces the DL6WU/AntMaker reference (145.5 MHz, 9 el, Ø12 mm, Ø30 mm boom) within 0.5 % ([YO5OSF](https://www.qsl.net/yo5osf/yagi.html)). NEC-2: 13.4 dBi, 238 − j38 Ω (folded) |
 | Yagi gain estimate | G_dBd ≈ 9.85 + 6.9 log10(boom/λ) | Fit to the NBS (Viezbicke) Yagi curves |
@@ -276,7 +276,7 @@ The S11 sweep can be exported as Touchstone `.s1p` (load it in WebVNA as an over
 | J-pole | 35 → 28.6 Ω | 38.5 (λ/80) → 32.6 (λ/160) → 31.3 Ω (λ/320) |
 
 **Lesson:** the first J-pole and fan-dipole tunings were fitted to NEC-2 decks at λ/40, which are **not converged** for close-spaced parts. The J-pole moved from 38.5 to 31.3 Ω as the segments got finer. Both were re-tuned on converged models:
-- J-pole: tap 0.019 λ, ≈ 45–48 − j7 Ω.
+- J-pole: tap 0.019 λ, ≈ 45–48 − j7 Ω for the 2 m default only; the fixed tap gave SWR 2.5 at 434 MHz and 6.8 at 868 MHz with the same 25 mm spacing, so tap and stub now come from a table over Ø/λ and spacing/λ.
 - Fan dipole: element lengths are now tuned by the solver itself (at most 6 elements; extra bands are ignored with a note).
 
 The NEC export now uses λ/80.

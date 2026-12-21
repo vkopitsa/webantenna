@@ -13,7 +13,7 @@ import { PRINT_STRINGS } from "./lib/print";
 const VARIANTS: Record<string, Params[]> = {
   dipole: [{ droop: 30 }],
   yagi: [{ driven: "split", boom: "through" }, { bands: "2.4e9-2.5e9" }],
-  jpole: [{ bands: "2.4e9-2.5e9", sp: 5e-3 }],
+  jpole: [{ bands: "2.4e9-2.5e9", sp: 5e-3 }, { bands: "863e6-870e6" }],
   printeddipole: [{ bands: "20e9-21e9", w: 8e-3 }],
   pcbmonopole: [{ w: 0.01, bw: 0.01 }],
   patch: [{ feed: "probe" }, { z0: 500 }, { bands: "2e9-3e9" }, { bands: "5.8e9-5.8e9", er: 2.2, h: 3.2e-3, z0: 45 }, { z0: 200, h: 0.2e-3 }],

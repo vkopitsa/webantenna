@@ -488,6 +488,7 @@ export const UK: Record<string, string> = {
   "Loop too small or too lossy to match with this network": "Рамка замала або з надто великими втратами для цієї ланки",
   "Warning: the loop cannot be matched with Cs + Cp at this size; make it larger or use a transformer match.": "Увага: рамку такого розміру не узгодити Cs + Cp; збільште її або застосуйте трансформаторне узгодження.",
   "Warning: the element diameter is too large for this band, so some spacings were widened to two diameters. Use thinner elements.": "Увага: діаметр елементів завеликий для цього діапазону, тому деякі відстані збільшено до двох діаметрів. Візьміть тонші елементи.",
+  "Warning: the legs are far apart for this band, so the tap sits high and the stub radiates too. Set the stub spacing to about 1–3 % of the wavelength.": "Увага: плечі шлейфу задалеко одне від одного для цього діапазону, тому відвід живлення розташований високо, а шлейф теж випромінює. Задайте відстань між плечами приблизно 1–3 % довжини хвилі.",
   "Warning: the wire is too thick for this band; the stub spacing and the feed tap height were raised to fit. Use thinner wire.": "Увага: дріт завтовстий для цього діапазону; відстань між плечами шлейфу та висоту відводу живлення збільшено. Візьміть тонший дріт.",
   "Warning: the wire is thicker than the turn spacing allows; the diameter was reduced to 80 % of the pitch.": "Увага: дріт товщий, ніж дозволяє крок витків; діаметр зменшено до 80 % кроку.",
   "Wire diameter used (reduced to fit the pitch)": "Використаний діаметр дроту (зменшено під крок)",
